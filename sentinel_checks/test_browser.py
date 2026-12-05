@@ -56,6 +56,32 @@ class BrowserInvestigation(unittest.TestCase):
                         page.screenshot(path=screenshot, full_page=True)
                     page.get_by_role("button", name="2D", exact=True).click()
                     expect(edge).to_have_attribute("aria-pressed", "true")
+                    page.get_by_role("button", name="Flows", exact=True).click()
+                    table = page.get_by_role(
+                        "table", name="Connections in the current view"
+                    )
+                    flagged = table.get_by_role(
+                        "button", name="Flagged flow: 203.0.113.77 port 4444"
+                    )
+                    expect(flagged).to_have_attribute("aria-pressed", "true")
+                    page.get_by_role("combobox", name="Protocol filter").select_option(
+                        "UDP"
+                    )
+                    expect(flagged).to_have_count(0)
+                    dns = table.get_by_role("button", name="Flow: 1.1.1.1 port 53")
+                    dns.focus()
+                    page.keyboard.press("Enter")
+                    expect(dns).to_have_attribute("aria-pressed", "true")
+                    page.get_by_role("combobox", name="Protocol filter").select_option(
+                        ""
+                    )
+                    flagged.click()
+                    page.get_by_role("button", name="TCP 203.0.113.77:4444").click()
+                    expect(
+                        page.get_by_role("complementary", name="Evidence inspector")
+                    ).to_be_focused()
+                    page.get_by_role("button", name="2D", exact=True).click()
+                    expect(edge).to_have_attribute("aria-pressed", "true")
                     cursor = page.get_by_role("slider", name="Replay cursor")
                     cursor.focus()
                     cursor.press("Home")
@@ -115,6 +141,16 @@ class BrowserInvestigation(unittest.TestCase):
                             "document.documentElement.scrollWidth <= innerWidth"
                         )
                     )
+                    self.assertTrue(
+                        page.evaluate("""() => {
+                      const inspector = document.getElementById('inspector');
+                      const timeline = document.getElementById('timeline');
+                      return inspector.getBoundingClientRect().bottom <= timeline.getBoundingClientRect().top;
+                    }""")
+                    )
+                    mobile_screenshot = os.environ.get("SENTINEL_MOBILE_SCREENSHOT")
+                    if mobile_screenshot:
+                        page.screenshot(path=mobile_screenshot, full_page=True)
                     self.assertEqual(errors, [])
                     browser.close()
 

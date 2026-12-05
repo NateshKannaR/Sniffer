@@ -17,7 +17,7 @@ Open the local demo URL printed in the terminal. Its session token is generated 
 3. Open **Response**, draft a simulation, approve it with a reason and roll it back. The actions and outcomes appear in the audit trail.
 4. Bookmark the interval or export a redacted JSON report. Use the timeline clock to choose an explicit UTC window.
 
-The demo fixture uses documentation IPs for the incident. Live and fixture evidence occupy separate datasets. Replay freezes the query window while collection can continue recording into the live dataset. Traffic estimates derive from recorded byte counts in the selected interval, with logarithmic edge widths for legibility. The SVG graph caps the view at 19 devices and 36 connections, retaining flagged and selected connections first. The event query returns up to 1,600 recent records in the requested window and reports truncation. Filter or shorten the window to inspect noisy traffic.
+The demo fixture uses documentation IPs for the incident. Live and fixture evidence occupy separate datasets. Replay freezes the query window while collection can continue recording into the live dataset. Traffic estimates derive from recorded byte counts in the selected interval, with logarithmic edge widths for legibility. The SVG graph caps the view at 19 devices and 36 connections, retaining flagged and selected connections first. The **Flows** view shares the topology's filters and selection and shows the first 100 matching connections. The event query returns up to 1,600 recent records in the requested window and reports truncation. Filter or shorten the window to inspect noisy traffic.
 
 ## Authorized Linux capture
 

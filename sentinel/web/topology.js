@@ -10,6 +10,17 @@ const layout = {
   external: ["Unknown endpoint", "203.0.113.77", "device", 161, 89, 42],
 };
 
+const compactLayout = {
+  local: [0, 0, 25],
+  gateway: [-98, -122, -18],
+  dns: [99, -129, 35],
+  updates: [96, -53, -3],
+  docs: [-98, -43, -25],
+  storage: [-104, 51, 22],
+  laptop: [-92, 133, -5],
+  external: [91, 95, 42],
+};
+
 export const glyph = (name, className) =>
   svg(
     "svg",
@@ -126,6 +137,7 @@ export function buildGraph(snapshot, protocol, query, selected) {
     processes,
     graphic: [...graphic].map((id) => nodes.get(id)),
     visible,
+    candidates,
   };
 }
 
@@ -135,16 +147,21 @@ export function camera(svgElement, getGraph, onSelect) {
     view = "3d",
     pointer;
   const quiet = matchMedia("(prefers-reduced-motion: reduce)");
+  const compact = matchMedia("(max-width: 620px)");
+  compact.addEventListener("change", draw);
+  quiet.addEventListener("change", draw);
 
   function toScreen(x, y, z) {
-    if (view === "2d") return [345 + x * camera.zoom, 175 + y * camera.zoom];
+    const [centerX, centerY] = compact.matches ? [180, 185] : [345, 167];
+    if (view === "2d")
+      return [centerX + x * camera.zoom, centerY + y * camera.zoom];
     const rx = x * Math.cos(camera.yaw) + z * Math.sin(camera.yaw);
     const rz = -x * Math.sin(camera.yaw) + z * Math.cos(camera.yaw);
     const ry = y * Math.cos(camera.pitch) - rz * Math.sin(camera.pitch);
     const factor =
       (1 + (rz * Math.cos(camera.pitch) + y * Math.sin(camera.pitch)) / 1100) *
       camera.zoom;
-    return [345 + rx * factor, 175 + ry * factor];
+    return [centerX + rx * factor, centerY + ry * factor];
   }
 
   function draw() {
@@ -153,14 +170,26 @@ export function camera(svgElement, getGraph, onSelect) {
     const active = svgElement.contains(document.activeElement)
       ? document.activeElement.dataset.entity
       : null;
+    svgElement.setAttribute(
+      "viewBox",
+      compact.matches ? "0 0 360 382" : "0 0 690 350",
+    );
     svgElement.replaceChildren();
     if (!data.visible.length) return;
     const ring = svg("g", { "aria-hidden": "true" });
-    for (const [rx, ry] of [
-      [101, 53],
-      [178, 91],
-      [250, 133],
-    ]) {
+    const contours = compact.matches
+      ? [
+          [62, 39],
+          [105, 71],
+          [149, 108],
+        ]
+      : [
+          [90, 41],
+          [146, 68],
+          [205, 94],
+          [267, 121],
+        ];
+    for (const [rx, ry] of contours) {
       const guide = [];
       for (let i = 0; i <= 48; i++) {
         const angle = (i * Math.PI) / 24;
@@ -173,20 +202,40 @@ export function camera(svgElement, getGraph, onSelect) {
       }
       ring.append(svg("path", { d: guide.join(" "), class: "guide" }));
     }
+    for (const angle of [0, Math.PI / 2, Math.PI, Math.PI * 1.5]) {
+      const [x1, y1] = toScreen(
+        33 * Math.cos(angle),
+        33 * Math.sin(angle),
+        -15,
+      );
+      const [rx, ry] = contours.at(-1);
+      const [x2, y2] = toScreen(
+        rx * Math.cos(angle),
+        ry * Math.sin(angle),
+        -15,
+      );
+      ring.append(
+        svg("path", { d: `M${x1},${y1} L${x2},${y2}`, class: "guide axis" }),
+      );
+    }
     svgElement.append(ring);
     const positions = new Map(
       data.graphic.map((node, index) => {
         const angle =
           (index * Math.PI * 2) / Math.max(1, data.graphic.length - 1) -
           Math.PI / 2;
+        const demo = compact.matches
+          ? compactLayout[node.id]
+          : layout[node.id]?.slice(3);
+        const [radiusX, radiusY] = compact.matches ? [117, 122] : [238, 120];
         const [x, y, z] =
-          mode === "demo" && layout[node.id]
-            ? layout[node.id].slice(3)
+          mode === "demo" && demo
+            ? demo
             : node.id === "local"
               ? [0, 0, 18]
               : [
-                  238 * Math.cos(angle),
-                  120 * Math.sin(angle),
+                  radiusX * Math.cos(angle),
+                  radiusY * Math.sin(angle),
                   (index % 3) * 24 - 24,
                 ];
         return [node.id, toScreen(x, y, z)];
@@ -280,10 +329,26 @@ export function camera(svgElement, getGraph, onSelect) {
         transform: "translate(" + x + "," + y + ")",
       });
       selectable(label, node.id, node.name + " " + node.ip);
-      const radius = host ? 24 : 16;
+      const radius = host ? 25 : 16;
+      if (host)
+        label.append(svg("circle", { r: radius + 16, class: "host-orbit" }));
       label.append(
-        svg("circle", { r: radius + 6, class: "node-halo" }),
-        svg("circle", { r: radius, class: "node-dot" }),
+        svg("rect", {
+          x: -radius - 5,
+          y: -radius - 5,
+          width: (radius + 5) * 2,
+          height: (radius + 5) * 2,
+          rx: host ? 17 : 13,
+          class: "node-halo",
+        }),
+        svg("rect", {
+          x: -radius,
+          y: -radius,
+          width: radius * 2,
+          height: radius * 2,
+          rx: host ? 13 : 9,
+          class: "node-dot",
+        }),
         svg("use", {
           href: "#icon-" + (node.alert ? "alert" : node.icon),
           x: host ? -12 : -9,
@@ -292,10 +357,10 @@ export function camera(svgElement, getGraph, onSelect) {
           height: host ? 24 : 18,
           class: "node-symbol",
         }),
-        svg("text", { y: radius + 22, class: "node-label" }, node.name),
+        svg("text", { y: radius + 19, class: "node-label" }, node.name),
         svg(
           "text",
-          { y: radius + 36, class: "node-label node-label-detail" },
+          { y: radius + 32, class: "node-label node-label-detail" },
           node.ip,
         ),
       );
@@ -338,7 +403,6 @@ export function camera(svgElement, getGraph, onSelect) {
     setView(value) {
       view = value;
       camera = { ...initial };
-      draw();
     },
     zoom(change) {
       camera.zoom = Math.max(0.6, Math.min(2.1, camera.zoom * change));

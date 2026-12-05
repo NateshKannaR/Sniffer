@@ -146,6 +146,7 @@ function render() {
   $("m-flows").textContent = num.format(state.graph.edges.size);
   const bytes = snap.events.reduce((sum, item) => sum + item.bytes, 0);
   $("m-bytes").dataset.bytes = bytes;
+  renderTrafficTrend(snap.events);
   $("m-bytes").textContent =
     snap.events.length &&
     snap.events.every((item) => ["sockets", "ebpf"].includes(item.source))
@@ -195,8 +196,116 @@ function render() {
     );
   renderEntities(query);
   renderTimeline();
-  topology.draw();
+  renderTopologyView();
   renderInspector();
+}
+
+function renderTrafficTrend(events) {
+  const bins = Array(14).fill(0);
+  const duration = Math.max(1, state.cursor - state.start);
+  for (const event of events) {
+    const bucket = Math.min(
+      bins.length - 1,
+      Math.floor(((event.ms - state.start) * bins.length) / duration),
+    );
+    bins[bucket] += event.bytes;
+  }
+  const peak = Math.max(...bins);
+  $("traffic-trend").replaceChildren(
+    ...bins.map((value, index) => {
+      const height = peak ? 3 + (25 * value) / peak : 3;
+      return svg("rect", {
+        x: index * 7,
+        y: 33 - height,
+        width: 4,
+        height,
+        rx: 1.5,
+      });
+    }),
+  );
+}
+
+function renderTopologyView() {
+  const list = state.view === "list";
+  $("scene").hidden = list;
+  $("flow-list").hidden = !list;
+  $("topology-legend").hidden = list;
+  $("flow-count").hidden = !list;
+  $("flow-count").textContent =
+    num.format(state.graph.candidates.length) + " matching flows";
+  const selection = state.graph.edges.get(highlighted());
+  const item =
+    state.graph.nodes.get(state.selected) ||
+    state.graph.processes.get(state.selected);
+  $("inspect-selection").disabled = !state.selected;
+  $("selection-label").textContent = selection
+    ? selection.protocol + " " + selection.latest.remote + ":" + selection.port
+    : item?.name || (state.selected ? "Inspect selection" : "Select an entity");
+  if (!list) {
+    topology.draw();
+    return;
+  }
+  const focused = $("flow-rows").contains(document.activeElement)
+    ? document.activeElement.dataset.entity
+    : "";
+  const candidates = state.graph.candidates;
+  $("flow-empty").hidden = Boolean(candidates.length);
+  $("flow-limit").hidden = candidates.length <= 100;
+  $("flow-limit").textContent =
+    "Showing " +
+    Math.min(100, candidates.length) +
+    " of " +
+    candidates.length +
+    " matching flows";
+  $("flow-rows").replaceChildren(
+    ...candidates.slice(0, 100).map((edge) => {
+      const target = state.graph.nodes.get(edge.b);
+      const selected = highlighted() === edge.id;
+      const control = button(
+        "",
+        () => selectEntity(edge.id),
+        "flow-select",
+        edge.alert ? "alert" : target.icon,
+      );
+      control.dataset.entity = edge.id;
+      control.setAttribute("aria-pressed", String(selected));
+      control.setAttribute(
+        "aria-label",
+        (edge.alert ? "Flagged flow: " : "Flow: ") +
+          edge.latest.remote +
+          " port " +
+          edge.port,
+      );
+      const targetLabel =
+        target.name === "Unknown device"
+          ? h("strong", "mono", edge.latest.remote)
+          : h(
+              "div",
+              "",
+              h("strong", "", target.name),
+              h("small", "mono", edge.latest.remote),
+            );
+      control.append(targetLabel);
+      return h(
+        "tr",
+        selected ? "selected" : "",
+        h("td", "", control),
+        h("td", "mono", edge.protocol + " " + edge.port),
+        h(
+          "td",
+          "mono",
+          ["sockets", "ebpf"].includes(edge.latest.source)
+            ? "—"
+            : amount(edge.bytes),
+        ),
+        h("td", "mono flow-seen", time(edge.latest.ms) + " UTC"),
+      );
+    }),
+  );
+  if (focused)
+    [...$("flow-rows").querySelectorAll("button")]
+      .find((control) => control.dataset.entity === focused)
+      ?.focus();
 }
 
 function renderEntities(query) {
@@ -383,11 +492,15 @@ function overview() {
     proc = event.process;
   if (alert)
     root.append(
-      h("div", "summary", glyph("alert"), h("h3", "", alert.title)),
       h(
-        "p",
-        "subtle",
-        "Heuristic finding · " + alert.confidence + " confidence",
+        "div",
+        "finding",
+        h("div", "summary", glyph("alert"), h("h3", "", alert.title)),
+        h(
+          "p",
+          "subtle",
+          "Heuristic finding · " + alert.confidence + " confidence",
+        ),
       ),
     );
   else
@@ -404,13 +517,20 @@ function overview() {
         ),
       ),
     );
+  const endpoint = (label, address) =>
+    h("div", "endpoint", h("span", "", label), h("b", "mono", address));
   root.append(
+    h(
+      "div",
+      "route-card",
+      endpoint("Source", event.src),
+      glyph("arrow"),
+      endpoint("Destination", event.dst),
+    ),
     kv([
-      ["Source", event.src],
-      ["Destination", event.dst],
       ["Protocol", event.protocol + " / " + event.port],
       [
-        "Observed bytes",
+        edge ? "Observed bytes" : "Latest event size",
         ["sockets", "ebpf"].includes(event.source)
           ? "Unavailable"
           : amount(edge?.bytes ?? event.bytes),
@@ -472,7 +592,7 @@ function overview() {
           setTab("analyst");
           track(ask("changes"));
         },
-        "button",
+        "button primary",
         "spark",
       ),
     );
@@ -866,9 +986,11 @@ $$("[data-view]").forEach((control) =>
     $$("[data-view]").forEach((item) =>
       item.setAttribute("aria-pressed", String(item === control)),
     );
-    topology.setView(state.view);
+    if (state.view !== "list") topology.setView(state.view);
+    if (state.graph) renderTopologyView();
   }),
 );
+$("inspect-selection").addEventListener("click", () => $("inspector").focus());
 $$("[data-tab]").forEach((control) =>
   control.addEventListener("click", () => setTab(control.dataset.tab)),
 );
@@ -880,7 +1002,7 @@ $$("[data-panel]").forEach((control) =>
       return;
     }
     setTab(panel);
-    if (panel !== "overview" || innerWidth <= 930) $("inspector").focus();
+    $(panel === "overview" ? "topology" : "inspector").focus();
   }),
 );
 $("search").addEventListener("input", render);

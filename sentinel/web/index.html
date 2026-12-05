@@ -106,6 +106,9 @@
       <symbol id="icon-close" viewBox="0 0 24 24">
         <path d="m6 6 12 12M6 18 18 6" />
       </symbol>
+      <symbol id="icon-list" viewBox="0 0 24 24">
+        <path d="M8 6h12M8 12h12M8 18h12M4 6h.1M4 12h.1M4 18h.1" />
+      </symbol>
       <symbol id="icon-lock" viewBox="0 0 24 24">
         <rect x="5" y="10" width="14" height="10" rx="2" />
         <path d="M8 10V7a4 4 0 1 1 8 0v3" />
@@ -147,16 +150,24 @@
             <div class="side-label">WORKSPACE</div>
             <nav aria-label="Investigation tools">
               <button class="nav active" data-panel="overview" type="button">
-                <svg><use href="#icon-network" /></svg>Network map
+                <svg><use href="#icon-network" /></svg
+                ><span class="nav-full">Network map</span
+                ><span aria-hidden="true" class="nav-short">Map</span>
               </button>
               <button class="nav" data-panel="timeline" type="button">
-                <svg><use href="#icon-clock" /></svg>Time Machine
+                <svg><use href="#icon-clock" /></svg
+                ><span class="nav-full">Time Machine</span
+                ><span aria-hidden="true" class="nav-short">Replay</span>
               </button>
               <button class="nav" data-panel="analyst" type="button">
-                <svg><use href="#icon-spark" /></svg>Sentinel analyst
+                <svg><use href="#icon-spark" /></svg
+                ><span class="nav-full">Sentinel analyst</span
+                ><span aria-hidden="true" class="nav-short">Analyst</span>
               </button>
               <button class="nav" data-panel="response" type="button">
-                <svg><use href="#icon-shield" /></svg>Response
+                <svg><use href="#icon-shield" /></svg
+                ><span class="nav-full">Response</span
+                ><span aria-hidden="true" class="nav-short">Response</span>
               </button>
             </nav>
             <div class="side-label entities-label">
@@ -190,9 +201,6 @@
         <main>
           <div class="page-head">
             <div>
-              <div class="eyebrow">
-                <svg><use href="#icon-activity" /></svg> NETWORK OBSERVABILITY
-              </div>
               <h1>Investigation workspace</h1>
               <p id="intro">
                 Follow observed traffic from topology to evidence.
@@ -204,185 +212,231 @@
           </div>
           <div id="notice" class="notice" role="status" hidden></div>
           <section class="metrics" aria-label="Selected interval metrics">
-            <div>
-              <span>Observed devices</span><strong id="m-nodes">—</strong
-              ><small>Selected window</small>
+            <div class="metric">
+              <span
+                ><svg><use href="#icon-device" /></svg>Observed devices</span
+              >
+              <strong id="m-nodes">—</strong><small>Selected window</small>
             </div>
-            <div>
-              <span>Connections</span><strong id="m-flows">—</strong
+            <div class="metric">
+              <span
+                ><svg><use href="#icon-network" /></svg>Connections</span
+              >
+              <strong id="m-flows">—</strong
               ><small>Distinct flows · window</small>
             </div>
-            <div>
-              <span>Traffic volume</span><strong id="m-bytes">—</strong
+            <div class="metric metric-traffic">
+              <span
+                ><svg><use href="#icon-activity" /></svg>Traffic volume</span
+              >
+              <strong id="m-bytes">—</strong
               ><small>Observed bytes · window</small>
+              <svg
+                id="traffic-trend"
+                class="traffic-trend"
+                viewBox="0 0 96 34"
+                aria-hidden="true"
+              ></svg>
             </div>
-            <div>
-              <span>Open alerts</span
-              ><strong class="red" id="m-alerts">—</strong
+            <div class="metric metric-alerts">
+              <span
+                ><svg><use href="#icon-alert" /></svg>Open alerts</span
+              >
+              <strong class="red" id="m-alerts">—</strong
               ><small>Selected window</small>
             </div>
           </section>
           <div class="workspace-grid">
-            <div class="map-column">
-              <section class="panel topology">
-                <div class="panel-head">
-                  <div>
-                    <h2>Network topology</h2>
-                    <p id="topology-subtitle">
-                      Connections weighted by bytes in the selected window
-                    </p>
-                  </div>
-                  <div class="panel-buttons">
-                    <label class="select-label"
-                      ><select id="protocol" aria-label="Protocol filter">
-                        <option value="">All protocols</option>
-                        <option>TCP</option>
-                        <option>UDP</option>
-                        <option>ICMP</option>
-                        <option>IP</option>
-                      </select></label
-                    >
-                    <div
-                      class="segmented"
-                      aria-label="Topology projection"
-                      role="group"
-                    >
-                      <button type="button" data-view="3d" aria-pressed="true">
-                        3D</button
-                      ><button
-                        type="button"
-                        data-view="2d"
-                        aria-pressed="false"
-                      >
-                        2D
-                      </button>
-                    </div>
-                  </div>
+            <section class="panel topology" id="topology" tabindex="-1">
+              <div class="panel-head">
+                <div>
+                  <h2>
+                    <svg><use href="#icon-network" /></svg>Network topology
+                  </h2>
+                  <p id="topology-subtitle">
+                    Connections weighted by observed bytes
+                  </p>
                 </div>
-                <div
-                  id="scene"
-                  class="scene"
-                  aria-label="Interactive network topology"
-                >
-                  <div class="scene-coordinates mono">
-                    <span></span>
-                    <span id="scene-status">Waiting for telemetry</span>
-                  </div>
-                  <svg
-                    id="graph"
-                    viewBox="0 0 690 370"
-                    role="group"
-                    aria-label="Topology devices and connections"
-                  ></svg>
-                  <div id="scene-empty" class="scene-empty" hidden></div>
-                  <div
-                    class="graph-controls"
-                    role="group"
-                    aria-label="Graph controls"
+                <div class="panel-buttons">
+                  <label class="select-label"
+                    ><select id="protocol" aria-label="Protocol filter">
+                      <option value="">All protocols</option>
+                      <option>TCP</option>
+                      <option>UDP</option>
+                      <option>ICMP</option>
+                      <option>IP</option>
+                    </select></label
                   >
-                    <button id="zoom-in" type="button" aria-label="Zoom in">
-                      <svg><use href="#icon-plus" /></svg>
+                  <div
+                    class="segmented"
+                    aria-label="Topology view"
+                    role="group"
+                  >
+                    <button type="button" data-view="3d" aria-pressed="true">
+                      3D</button
+                    ><button type="button" data-view="2d" aria-pressed="false">
+                      2D
                     </button>
-                    <button id="zoom-out" type="button" aria-label="Zoom out">
-                      <svg><use href="#icon-minus" /></svg>
-                    </button>
-                    <button id="orbit" type="button" aria-label="Orbit right">
-                      <svg><use href="#icon-reset" /></svg>
-                    </button>
-                    <button id="reset" type="button" aria-label="Reset camera">
-                      <svg><use href="#icon-expand" /></svg>
-                    </button>
-                  </div>
-                  <div class="legend">
-                    <span><i class="cyan-dot"></i> Monitored host</span
-                    ><span><i></i> Observed device</span
-                    ><span><i class="red-dot"></i> Alert connection</span>
-                  </div>
-                </div>
-              </section>
-              <section class="panel timeline" id="timeline" tabindex="-1">
-                <div class="panel-head timeline-head">
-                  <div>
-                    <h2>
-                      <svg><use href="#icon-clock" /></svg> Incident Time
-                      Machine
-                    </h2>
-                    <p id="time-range" class="mono">Waiting for telemetry</p>
-                  </div>
-                  <div class="panel-buttons">
-                    <button
-                      class="icon-button"
-                      id="range"
-                      type="button"
-                      aria-label="Set UTC replay window"
-                    >
-                      <svg><use href="#icon-clock" /></svg></button
-                    ><button
-                      class="icon-button"
-                      id="bookmark"
-                      type="button"
-                      aria-label="Bookmark selected window"
-                    >
-                      <svg><use href="#icon-bookmark" /></svg></button
-                    ><button
-                      class="icon-button"
-                      id="collapse"
-                      type="button"
-                      aria-label="Collapse timeline"
-                      aria-expanded="true"
-                    >
-                      <svg><use href="#icon-down" /></svg>
+                    <button type="button" data-view="list" aria-pressed="false">
+                      <svg><use href="#icon-list" /></svg> Flows
                     </button>
                   </div>
                 </div>
-                <div id="timeline-content">
-                  <div class="play-controls">
-                    <button
-                      class="icon-button"
-                      id="play"
-                      type="button"
-                      aria-label="Play replay"
-                    >
-                      <svg><use href="#icon-play" /></svg></button
-                    ><button
-                      class="icon-button"
-                      id="next-alert"
-                      type="button"
-                      aria-label="Jump to next alert"
-                    >
-                      <svg><use href="#icon-step" /></svg></button
-                    ><select id="speed" aria-label="Playback speed">
-                      <option value="1">1×</option>
-                      <option value="2">2×</option>
-                      <option value="5">5×</option>
-                      <option value="20">20×</option></select
-                    ><span id="cursor-time" class="mono"></span
-                    ><button id="resume" type="button" class="plain">
-                      Return to latest
-                    </button>
-                  </div>
-                  <div class="scrubber">
-                    <svg
-                      id="histogram"
-                      viewBox="0 0 500 33"
-                      preserveAspectRatio="none"
-                      aria-hidden="true"
-                    ></svg
-                    ><input
-                      id="scrub"
-                      aria-label="Replay cursor"
-                      type="range"
-                      min="0"
-                      max="1"
-                      value="1"
-                      step="1000"
-                    />
-                  </div>
-                  <div class="timeline-times mono" id="timeline-ticks"></div>
-                  <div id="bookmarks" class="bookmarks" hidden></div>
+              </div>
+              <div
+                id="scene"
+                class="scene"
+                aria-label="Interactive network topology"
+              >
+                <div class="scene-coordinates mono">
+                  <span></span>
+                  <span id="scene-status">Waiting for telemetry</span>
                 </div>
-              </section>
-            </div>
+                <svg
+                  id="graph"
+                  viewBox="0 0 690 370"
+                  role="group"
+                  aria-label="Topology devices and connections"
+                ></svg>
+                <div id="scene-empty" class="scene-empty" hidden></div>
+                <div
+                  class="graph-controls"
+                  role="group"
+                  aria-label="Graph controls"
+                >
+                  <button id="zoom-in" type="button" aria-label="Zoom in">
+                    <svg><use href="#icon-plus" /></svg>
+                  </button>
+                  <button id="zoom-out" type="button" aria-label="Zoom out">
+                    <svg><use href="#icon-minus" /></svg>
+                  </button>
+                  <button id="orbit" type="button" aria-label="Orbit right">
+                    <svg><use href="#icon-reset" /></svg>
+                  </button>
+                  <button id="reset" type="button" aria-label="Reset camera">
+                    <svg><use href="#icon-expand" /></svg>
+                  </button>
+                </div>
+              </div>
+              <div id="flow-list" class="flow-list" hidden>
+                <table>
+                  <caption>
+                    Connections in the current view
+                  </caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">Remote endpoint</th>
+                      <th scope="col">Service</th>
+                      <th scope="col">Traffic</th>
+                      <th scope="col">Last seen</th>
+                    </tr>
+                  </thead>
+                  <tbody id="flow-rows"></tbody>
+                </table>
+                <p id="flow-empty" class="flow-empty" hidden>
+                  No flows match the current view.
+                </p>
+                <p id="flow-limit" class="flow-limit" hidden></p>
+              </div>
+              <div class="topology-footer">
+                <div id="topology-legend" class="legend">
+                  <span><i class="cyan-dot"></i> Monitored host</span>
+                  <span><i></i> Observed device</span>
+                  <span><i class="red-dot"></i> Alert connection</span>
+                </div>
+                <span id="flow-count" class="flow-count" hidden></span>
+                <button
+                  id="inspect-selection"
+                  class="text-button"
+                  type="button"
+                  disabled
+                >
+                  <span id="selection-label">Select an entity</span>
+                  <svg><use href="#icon-arrow" /></svg>
+                </button>
+              </div>
+            </section>
+            <section class="panel timeline" id="timeline" tabindex="-1">
+              <div class="panel-head timeline-head">
+                <div>
+                  <h2>
+                    <svg><use href="#icon-clock" /></svg> Incident Time Machine
+                  </h2>
+                  <p id="time-range" class="mono">Waiting for telemetry</p>
+                </div>
+                <div class="panel-buttons">
+                  <button
+                    class="icon-button"
+                    id="range"
+                    type="button"
+                    aria-label="Set UTC replay window"
+                  >
+                    <svg><use href="#icon-clock" /></svg></button
+                  ><button
+                    class="icon-button"
+                    id="bookmark"
+                    type="button"
+                    aria-label="Bookmark selected window"
+                  >
+                    <svg><use href="#icon-bookmark" /></svg></button
+                  ><button
+                    class="icon-button"
+                    id="collapse"
+                    type="button"
+                    aria-label="Collapse timeline"
+                    aria-expanded="true"
+                  >
+                    <svg><use href="#icon-down" /></svg>
+                  </button>
+                </div>
+              </div>
+              <div id="timeline-content">
+                <div class="play-controls">
+                  <button
+                    class="icon-button"
+                    id="play"
+                    type="button"
+                    aria-label="Play replay"
+                  >
+                    <svg><use href="#icon-play" /></svg></button
+                  ><button
+                    class="icon-button"
+                    id="next-alert"
+                    type="button"
+                    aria-label="Jump to next alert"
+                  >
+                    <svg><use href="#icon-step" /></svg></button
+                  ><select id="speed" aria-label="Playback speed">
+                    <option value="1">1×</option>
+                    <option value="2">2×</option>
+                    <option value="5">5×</option>
+                    <option value="20">20×</option></select
+                  ><span id="cursor-time" class="mono"></span
+                  ><button id="resume" type="button" class="plain">
+                    Return to latest
+                  </button>
+                </div>
+                <div class="scrubber">
+                  <svg
+                    id="histogram"
+                    viewBox="0 0 500 33"
+                    preserveAspectRatio="none"
+                    aria-hidden="true"
+                  ></svg
+                  ><input
+                    id="scrub"
+                    aria-label="Replay cursor"
+                    type="range"
+                    min="0"
+                    max="1"
+                    value="1"
+                    step="1000"
+                  />
+                </div>
+                <div class="timeline-times mono" id="timeline-ticks"></div>
+                <div id="bookmarks" class="bookmarks" hidden></div>
+              </div>
+            </section>
             <aside
               class="panel inspector"
               id="inspector"
@@ -391,7 +445,7 @@
             >
               <div class="panel-head">
                 <div>
-                  <h2>Inspector</h2>
+                  <h2>Evidence inspector</h2>
                   <p id="inspector-context">Selected connection</p>
                 </div>
                 <span id="severity" class="badge high">HIGH</span>
