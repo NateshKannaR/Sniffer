@@ -6,7 +6,7 @@
 kprobe:tcp_v4_connect
 {
     @sock[tid] = arg0;
-    @started[tid] = curtask->start_boottime;
+    @started[tid] = curtask->group_leader->start_boottime;
 }
 
 kretprobe:tcp_v4_connect /@sock[tid]/
