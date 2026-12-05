@@ -4,7 +4,7 @@ import sys
 import threading
 import time
 from collections import deque
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
 from urllib.parse import parse_qs, urlparse
 
 # Ensure project root is in python path
@@ -179,7 +179,7 @@ class PrototypeState:
             }
 
 
-GLOBAL_STATE = PrototypeState()
+GLOBAL_STATE = None  # Legacy research handlers have no standalone HTTP listener.
 
 
 
@@ -408,44 +408,11 @@ class PrototypeHandler(BaseHTTPRequestHandler):
 
 
 def run_server(port: int = 8090):
-    ThreadingHTTPServer.allow_reuse_address = True
-    httpd = None
-    actual_port = port
-    for test_port in [port, 8090, 8888, 8081, 8082, 5000]:
-        try:
-            server_address = ("0.0.0.0", test_port)
-            httpd = ThreadingHTTPServer(server_address, PrototypeHandler)
-            actual_port = test_port
-            break
-        except OSError:
-            continue
+    """Keep the historical command line and launch the authenticated workspace."""
+    from sentinel.server import main
 
-    if httpd is None:
-        server_address = ("0.0.0.0", 0)
-        httpd = ThreadingHTTPServer(server_address, PrototypeHandler)
-        actual_port = httpd.server_address[1]
-
-    print("================================================================")
-    print("  GraphIDS Linux ML Network Platform is Live!")
-    print(f"  Access Dashboard: http://localhost:{actual_port}")
-    print("================================================================")
-    sys.stdout.flush()
-
-    # Start background ingestion & AI worker thread
-    worker_thread = threading.Thread(target=background_worker, daemon=True)
-    worker_thread.start()
-
-    try:
-        httpd.serve_forever()
-    except KeyboardInterrupt:
-        print("\nShutting down server...")
-        GLOBAL_STATE.is_running = False
-        httpd.server_close()
+    main(["serve", "--mode", "demo", "--port", str(port)])
 
 
 if __name__ == "__main__":
-    port = 8090
-    if len(sys.argv) > 1:
-        port = int(sys.argv[1])
-    run_server(port)
-
+    run_server(int(sys.argv[1]) if len(sys.argv) > 1 else 8090)

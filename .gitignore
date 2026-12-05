@@ -13,4 +13,6 @@ checkpoints
 scalers
 .venv/
 .pytest_cache/
+sentinel-data/
+sentinel-dist/
 *.pyc

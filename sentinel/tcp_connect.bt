@@ -1,0 +1,24 @@
+/*
+ * Optional outbound IPv4 TCP connect metadata.
+ * Requires bpftrace, BTF for task_struct/sock, and permission to attach kprobes.
+ * The return value denotes initiation, not a completed application handshake.
+ */
+kprobe:tcp_v4_connect
+{
+    @sock[tid] = arg0;
+    @started[tid] = curtask->start_boottime;
+}
+
+kretprobe:tcp_v4_connect /@sock[tid]/
+{
+    $sock = (struct sock *)@sock[tid];
+    $port = bswap($sock->__sk_common.skc_dport);
+    if (retval == 0 && $port != $1 && $sock->__sk_common.skc_num != $1) {
+        printf("connect\t%llu\t%d\t%llu\t%s\t%s\t%d\t%s\n",
+            nsecs, pid, @started[tid],
+            ntop(2, $sock->__sk_common.skc_rcv_saddr),
+            ntop(2, $sock->__sk_common.skc_daddr), $port, comm);
+    }
+    delete(@sock[tid]);
+    delete(@started[tid]);
+}

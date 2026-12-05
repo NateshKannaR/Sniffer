@@ -1,209 +1,88 @@
-[![arXiv](https://img.shields.io/badge/arXiv-Preprint-b31b1b.svg)](https://arxiv.org/abs/2509.16625) [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](https://opensource.org/licenses/Apache-2.0)
+# BenX Sentinel
 
-# Self-Supervised Learning of Graph Representations for Network Intrusion Detection
+BenX Sentinel is a Linux network observability and incident investigation workspace for authorized local telemetry. The demo includes a deterministic incident, an interactive projected 3D and 2D topology, a fixed-window replay, an evidence-backed analyst and operator-approved firewall simulation. The app ships with the Python standard library and bundled browser assets.
 
-This repository provides the official code for our paper, accepted at NeurIPS 2025.
+## Demo quick start
 
-## Overview
+From the Sentinel checkout, use Linux, Python 3.11 or later and a modern browser.
 
-GraphIDS is a self-supervised intrusion detection system that learns graph representations of normal network traffic patterns. The model combines:
-- **E-GraphSAGE**: An inductive GNN that embeds each flow with its local topological context
-- **Transformer Autoencoder with Attention Masking**: Reconstructs flow embeddings while learning global co-occurrence patterns
-
-Flows with high reconstruction errors are flagged as potential intrusions. By jointly training both components end-to-end, the model achieves strong performance on NetFlow benchmarks (up to 99.98% PR-AUC and 99.61% macro F1-score).
-
-<p align="center">
-  <img src="figures/full_pipeline.png" alt="Graph representation learning process">
-</p>
-
-> **Note:** This implementation uses PyTorch Geometric (PyG) for improved maintainability and broader compatibility. For exact reproduction of the paper results and pretrained models, see the [DGL branch](https://github.com/lorenzo9uerra/GraphIDS/tree/dgl).
-
-## Requirements
-
-### Installation
-
-This project uses [uv](https://docs.astral.sh/uv/) for project management.
-
-Sync the project dependencies:
-
-```bash
-uv sync
+```sh
+python3 -m sentinel.server serve --mode demo
 ```
 
-This will create a virtual environment and install all dependencies specified in `pyproject.toml`.
+Open the local demo URL printed in the terminal. Its session token is generated at startup. The browser removes it from the address bar and keeps it in session storage. A restarted demo issues a new token. Local data defaults to `sentinel-data/workspace.sqlite3`.
 
-**Note:** The project is configured for CUDA 12.8. If you need a different CUDA version, modify the `[tool.uv.index]` URL in `pyproject.toml`.
+1. Select the flagged TCP connection to **203.0.113.77:4444** and inspect the process and both heuristic indicators.
+2. Scrub the timeline before the alert and ask **What changed?**. Use **Jump to next alert** to return to the evidence.
+3. Open **Response**, draft a simulation, approve it with a reason and roll it back. The actions and outcomes appear in the audit trail.
+4. Bookmark the interval or export a redacted JSON report. Use the timeline clock to choose an explicit UTC window.
 
-### Datasets
+The demo fixture uses documentation IPs for the incident. Live and fixture evidence occupy separate datasets. Replay freezes the query window while collection can continue recording into the live dataset. Traffic estimates derive from recorded byte counts in the selected interval, with logarithmic edge widths for legibility. The SVG graph caps the view at 19 devices and 36 connections, retaining flagged and selected connections first. The event query returns up to 1,600 recent records in the requested window and reports truncation. Filter or shorten the window to inspect noisy traffic.
 
-The datasets can be downloaded from this website: https://staff.itee.uq.edu.au/marius/NIDS_datasets/
+## Authorized Linux capture
 
-After downloading each dataset zip file, unzip it with the following command:
+Install Python 3 and iproute2 from your distribution if needed (Debian and Ubuntu use `sudo apt-get install python3 iproute2`). Run the web app and collector in separate terminals under your own account. Store the tokens printed at initialization securely. A role token identifies the shared local role in the audit trail. Use a separate credential file per deployment.
 
-```bash
-unzip -d <dataset_name> -j <filename>.zip
+```sh
+install -d -m 700 sentinel-data
+python3 -m sentinel.server init --credentials sentinel-data/roles.json
+python3 -m sentinel.server serve --mode live \
+  --credentials sentinel-data/roles.json \
+  --collector-socket sentinel-data/collector.sock
 ```
 
-For example, for the NF-UNSW-NB15-v3 dataset:
-```bash
-unzip -d NF-UNSW-NB15-v3 -j f7546561558c07c5_NFV3DATA-A11964_A11964.zip
+In another terminal, start the least-privileged source:
+
+```sh
+python3 -m sentinel.collector --backend sockets --socket sentinel-data/collector.sock
 ```
 
-NOTE: The authors recently renamed the file for the NF-CSE-CIC-IDS2018-v2 and NF-CSE-CIC-IDS2018-v3 datasets as NF-CICIDS2018-v2 and NF-CICIDS2018-v3.\
-To keep a consistent naming convention with the literature, the code expects the dataset directory and the dataset CSV file to be named as one of the 4 considered datasets: `NF-UNSW-NB15-v2`, `NF-UNSW-NB15-v3`, `NF-CSE-CIC-IDS2018-v2`, `NF-CSE-CIC-IDS2018-v3`.
+Open `http://127.0.0.1:8765/` and enter the token for your role. The standalone collector uses a user-owned, mode-0700 directory and mode-0600 Unix socket. The receiver checks Linux peer credentials and accepts the web app's UID or root. Start one collector per socket. Use an explicit `--exclude-port` if you move the app off port 8765.
 
-## Quick Start
+| Source | Requirements and semantics |
+|---|---|
+| **sockets** | Linux iproute2 `ss`. Samples connected local sockets roughly once a second. Short-lived connections can be missed. Tuple and process start time support inferred attribution. Direction and byte counters are unavailable. |
+| **tshark** | Install tshark and configure its packaged unprivileged `dumpcap` capture access. Start with `python3 -m sentinel.collector --backend tshark --interface YOUR_INTERFACE --socket sentinel-data/collector.sock`. Use only an authorized interface. Sends visible IPs, ports, frame lengths and allowlisted DNS/SNI domain labels. A short snapshot length can limit name visibility. Packet capture privileges belong to dumpcap, and the web app runs as an ordinary user. |
+| **ebpf** | Requires bpftrace, kernel BTF, and permission to attach a kernel probe. Start the separate collector with `python3 -m sentinel.collector --backend ebpf --socket sentinel-data/collector.sock` under an account provisioned for tracing. It traces successful IPv4 `tcp_v4_connect` initiation, which precedes any handshake confirmation. It reports kernel-observed PID, process start ticks, addresses and the destination port. Byte counters are unavailable. The web app stays unprivileged. |
 
-Once you have installed the dependencies and downloaded a dataset, you can train GraphIDS with:
+The UI exposes collector health and reported drops. Drop counters cover capture losses the tool reports, rejected ingestion and bounded send failures. The socket snapshot also counts entries omitted by its sample limit. PID and process start ticks plus boot ID distinguish PID reuse. If a unique verified match is unavailable the inspector displays **Unknown process**.
 
-```bash
-uv run main.py --data_dir data/ --config configs/NF-UNSW-NB15-v3.yaml
+## Access, storage and response
+
+| Role | Access |
+|---|---|
+| Viewer | Read the topology, incident indicators and replay. |
+| Analyst | Viewer access plus bounded evidence queries, bookmarks, redacted export, dismissal and simulated rule previews. |
+| Operator | Analyst access plus confirmed simulation apply and rollback. |
+
+The service defaults to loopback. For network deployment, put explicit listening behind a TLS proxy with its own access controls and request limits. Store the SQLite database and credential hashes in a private directory. Rotate role tokens by generating a fresh credentials file and restarting. Persist both the database and active WAL when backing up a running deployment, or use SQLite's backup API. The `--retention-days` default is seven. Retention removes live events and associated alerts, while bookmarks and action reports have their own durable records.
+
+Port and entropy signals are heuristics. The live defaults are ports 2323, 4444, 5555 and 6667 and first-label entropy at 3.85 bits per character. Use `--alert-ports` and `--entropy-threshold` to tune them. Matching destination IP, port and protocol deduplicate within five minutes in the same dataset. An analyst can dismiss with a reason and suppress that same scope for one hour in the UI.
+
+Live storage uses an allowlist of observation fields. Packet payloads, command-line arguments and URL paths and query parameters are excluded. Export uses local aliases in place of addresses and omits domains, process names, and PIDs. Timestamps, ports, event IDs and role audit context may still need care when sharing.
+
+The deterministic analyst works without credentials for a model. Its claims cite events and show the available window and uncertainty. To enable an optional local OpenAI-compatible triage adapter, start Sentinel with `--model-endpoint http://127.0.0.1:PORT/v1/chat/completions --model-name YOUR_MODEL`. The **Ask local model** button sends only evidence IDs, timestamps, observation source, protocol, port, attribution class and indicator types to that loopback endpoint. The adapter follows no redirects and accepts a bounded suggestion from a fixed set. There is no model tool access.
+
+Containment runs through a durable SQLite simulation. The review shows the typed target, evidence, expiry, expected effect and rollback. Confirmation records the role, rule target, reason, time and outcome. Approval, rollback and their audit entries commit together, and retries use request IDs. The shipped simulation changes no host firewall configuration.
+
+## Build and uninstall
+
+```sh
+PYTHONPATH=. python3 scripts/build-sentinel.py --out sentinel-dist
+tar -xzf sentinel-dist/benx-sentinel-0.1.0.tar.gz
+./benx-sentinel-0.1.0/bin/benx-sentinel serve --mode demo
 ```
 
-This will train the model on the NF-UNSW-NB15-v3 dataset and automatically evaluate it after training.
+The release archive is deterministic and self-contained for Python 3.11+. The launcher also accepts `init` and `collect`; use `collect` with the collector flags above. Build into a separate directory to compare SHA-256 checksums. To uninstall, stop the two processes and remove the extracted version directory. Keep or remove the separate data directory according to your retention needs.
 
-## Training
+## Verification and research attribution
 
-### Experiment Tracking
-
-We use Weights & Biases for experiment tracking. W&B is set to offline mode by default—no login is required, and all logs are stored locally. To enable online mode, pass the `--wandb` flag.
-
-### Running Training
-
-To train GraphIDS, run this command:
-
-```bash
-uv run main.py --data_dir <data_dir> --config configs/<dataset_name>.yaml
-```
-`<data_dir>` should point to the directory containing all the datasets. The code expects the directory structure found in the zip files (i.e., each CSV file should be located at `<data_dir>/<dataset_name>/<dataset_name>.csv`). For example, for the following directory structure:
-```
-data/
-└── NF-UNSW-NB15-v3
-    ├── FurtherInformation.txt
-    ├── NF-UNSW-NB15-v3.csv
-    ├── NetFlow_v3_Features.csv
-    ├── bag-info.txt
-    ├── bagit.txt
-    ├── manifest-sha1.txt
-    └── tagmanifest-sha1.txt
-configs/
-└── NF-UNSW-NB15-v3.yaml
-```
-You should run:
-```bash
-uv run main.py --data_dir data/ --config configs/NF-UNSW-NB15-v3.yaml
+```sh
+python3 -m unittest discover -s sentinel_checks -v
+SENTINEL_BROWSER=/usr/bin/chromium python3 -m unittest discover -s sentinel_checks -v
+PYTHONPATH=. python3 scripts/benchmark-sentinel.py --chromium /usr/bin/chromium
 ```
 
-During preprocessing, GraphIDS caches the processed PyG graphs, fitted scaler,
-and seed metadata under `<data_dir>/pyg_graph_data/<dataset_name>/`. When using
-`--fraction`, the cache directory becomes
-`<data_dir>/pyg_graph_data/<dataset_name>_<fraction>/`.
+The last two commands require Playwright and a compatible Chromium binary. See [the audit](docs/PROTOTYPE-AUDIT.md) for the prototype findings and [benchmark results](docs/BENCHMARK.md) for the measured environment and test scope.
 
-To specify different training parameters, you can either modify the configuration file in the `configs/` directory, or provide all parameters using command-line arguments. The full list of possible arguments can be accessed by running the command:
-```bash
-uv run main.py --help
-```
-
-### Split protocols
-
-By default, GraphIDS uses the `stratified` split protocol from the NeurIPS 2025 experiments, following Anomal-E for direct benchmark comparability. The results reported below use this published protocol.
-
-For timestamped v3 datasets, GraphIDS also supports out-of-time evaluation. The `temporal` protocol sorts flows by timestamp before partitioning them.
-
-For `NF-CSE-CIC-IDS2018-v3`, exploratory analysis of benign traffic indicates a sustained change in NetFlow feature distributions from 2018-02-28 onward. The `temporal_shift_aware` protocol defines `pre_shift` as flows before 2018-02-27, excludes the partial day on 2018-02-27, and starts `post_shift` on 2018-02-28. Performance across these periods may reflect temporal separation together with changes in both benign traffic and attack composition.
-
-## Evaluation
-
-By running the command above, the model would also be evaluated after training. However, to only evaluate the model from a saved checkpoint, run the following command:
-
-```bash
-uv run main.py --data_dir <data_dir> --config configs/<dataset_name>.yaml --checkpoint checkpoints/GraphIDS_<dataset_name>_<seed>.ckpt --test
-```
-
-## Development
-
-If you plan to modify the code, we recommend installing the development dependencies:
-
-```bash
-uv sync --extra dev
-```
-
-This installs `ruff` for linting and formatting, `ty` for type checking, and
-`pre-commit` hooks.
-
-To set up the git hooks:
-
-```bash
-uv run pre-commit install
-```
-
-To run the linter and formatter manually:
-
-```bash
-uv run ruff check .
-uv run ruff format .
-uv run ty check .
-```
-
-### Testing
-
-Run the suite with:
-
-```bash
-uv run pytest
-```
-
-Pytest is configured in `pyproject.toml`. The suite uses synthetic data and is
-intended to validate the preprocessing, training, and evaluation pipeline
-without requiring the full datasets.
-
-## Results
-
-Our model achieves the following performance on the following datasets:
-
-### [NF-UNSW-NB15-v3](https://rdm.uq.edu.au/files/abd2f5d8-e268-4ff0-84fb-f2f7b3ca3e8f)
-
-| Model name         |  Macro F1-score  |  Macro PR-AUC  |
-| ------------------ | ---------------- | -------------- |
-| GraphIDS           |      99.61%      |      99.98%    |
-
-### [NF-CSE-CIC-IDS2018-v3](https://rdm.uq.edu.au/files/4ac221b1-6bd6-42b1-bdf7-03f4fc7efb22)
-
-| Model name         |  Macro F1-score  |  Macro PR-AUC  |
-| ------------------ | ---------------- | -------------- |
-| GraphIDS           |      94.47%      |      88.19%    |
-
-### [NF-UNSW-NB15-v2](https://rdm.uq.edu.au/files/8c6e2a00-ef9c-11ed-827d-e762de186848)
-
-| Model name         |  Macro F1-score  |  Macro PR-AUC  |
-| ------------------ | ---------------- | -------------- |
-| GraphIDS           |      92.64%      |      81.16%    |
-
-### [NF-CSE-CIC-IDS2018-v2](https://rdm.uq.edu.au/files/ce5161d0-ef9c-11ed-827d-e762de186848)
-
-| Model name         |  Macro F1-score  |  Macro PR-AUC  |
-| ------------------ | ---------------- | -------------- |
-| GraphIDS           |      94.31%      |      92.01%    |
-
-The results are averaged over multiple seeds; PR-AUC values are computed with scikit-learn's `average_precision_score`.
-
-## Citation
-
-If you find this work useful in your research, please consider citing our paper:
-
-```bibtex
-@inproceedings{guerra2025selfsupervised,
-  author = {Guerra, Lorenzo and Chapuis, Thomas and Duc, Guillaume and Mozharovskyi, Pavlo and Nguyen, Van-Tam},
-  booktitle = {Advances in Neural Information Processing Systems},
-  pages = {109471--109501},
-  publisher = {Curran Associates, Inc.},
-  title = {Self-Supervised Learning of Graph Representations for Network Intrusion Detection},
-  url = {https://proceedings.neurips.cc/paper_files/paper/2025/file/9ddb13ae9150f99298065d889f951014-Paper-Conference.pdf},
-  volume = {38},
-  year = {2025}
-}
-```
-
-## License
-
-All original components of this repository are licensed under the [Apache License 2.0](./LICENSE). Third-party components are used in compliance with their respective licenses.
+The existing GraphIDS research implementation, its Apache 2.0 license, `CITATION.cff`, training workflow and published benchmarks remain available. Published GraphIDS scores belong to the original research, and Sentinel reports its own software measurements separately. See [upstream GraphIDS documentation](docs/GRAPHIDS.md). Geist is distributed under its bundled SIL Open Font License.

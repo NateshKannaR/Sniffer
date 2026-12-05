@@ -388,6 +388,14 @@ import subprocess
 import threading
 
 
+def tshark_fields(interface: str, fields, *, capture_options=()) -> list[str]:
+    """Build a line-buffered tshark invocation for a caller's explicit field set."""
+    command = ["tshark", "-i", interface, *capture_options, "-l", "-T", "fields"]
+    for name in fields:
+        command.extend(("-e", name))
+    return command
+
+
 class LivePacketSniffer:
     """Captures real-time packets from a physical Linux interface (e.g. wlo1) using tshark."""
 
@@ -447,34 +455,33 @@ class LivePacketSniffer:
         return names, val
 
     def _capture_loop(self):
-        cmd = [
-            "tshark", "-i", self.interface, "-l", "-T", "fields",
-            "-e", "frame.number",
-            "-e", "frame.time_epoch",
-            "-e", "eth.src",
-            "-e", "eth.dst",
-            "-e", "ip.src",
-            "-e", "ip.dst",
-            "-e", "ipv6.src",
-            "-e", "ipv6.dst",
-            "-e", "ip.proto",
-            "-e", "ip.ttl",
-            "-e", "ip.len",
-            "-e", "tcp.srcport",
-            "-e", "tcp.dstport",
-            "-e", "tcp.flags",
-            "-e", "tcp.seq",
-            "-e", "tcp.ack",
-            "-e", "udp.srcport",
-            "-e", "udp.dstport",
-            "-e", "_ws.col.Info",
-            "-e", "data.data",
-            "-e", "tls.handshake.extensions_server_name",
-            "-e", "http.host",
-            "-e", "http.request.method",
-            "-e", "http.request.uri",
-            "-e", "dns.qry.name",
-        ]
+        cmd = tshark_fields(self.interface, [
+            "frame.number",
+            "frame.time_epoch",
+            "eth.src",
+            "eth.dst",
+            "ip.src",
+            "ip.dst",
+            "ipv6.src",
+            "ipv6.dst",
+            "ip.proto",
+            "ip.ttl",
+            "ip.len",
+            "tcp.srcport",
+            "tcp.dstport",
+            "tcp.flags",
+            "tcp.seq",
+            "tcp.ack",
+            "udp.srcport",
+            "udp.dstport",
+            "_ws.col.Info",
+            "data.data",
+            "tls.handshake.extensions_server_name",
+            "http.host",
+            "http.request.method",
+            "http.request.uri",
+            "dns.qry.name",
+        ])
 
         try:
             self.process = subprocess.Popen(
